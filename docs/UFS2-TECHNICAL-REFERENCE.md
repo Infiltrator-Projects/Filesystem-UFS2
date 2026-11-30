@@ -64,6 +64,8 @@ Classical FFS does not have an unconditional on-disk redo journal. Soft updates 
 
 ## Implementation and qualification boundary
 
+The native hosted descriptor exposes CORE probe, mount/unmount, stat, list, read, create and write; VOLUME query, label retrieval and format; METADATA mode retrieval; ALLOCATION map; DEFRAG map, plan, execute, verify and recover; and a default format profile. The firmware reader remains read-only. Hosted mutation and relocation are restricted to supported native media and operation preconditions; these callbacks do not establish unrestricted writable UFS, complete journal recovery or physical-media qualification.
+
 Historical revision 6a3e6e9a55a2 declared probe, mount, stat, read and format. Both endian variants require independent fixtures. Inventory faults must be injected before lazy caching; partial ownership must not be returned on host I/O failure. Retained staged relocation or recovery internals are not proof of an exported qualified interface.
 
 Common V2 is the independent provider interface: https://github.com/Infiltrator-Projects/Libraries/blob/main/docs/FILESYSTEM_COMMON_ABI_V2.md . Negotiate real operation masks and media profiles. Use bounded host I/O, exclusive unmounted ownership and durable flush for mutation; distinguish unsupported, corrupt, I/O and stale-handle results. Test Media and Defragmenter use the same engine only for supported operations. Hosted, freestanding, BOOT, kernel, recovery and package qualification are independent. Current capability and release status belongs to the repository README and exact-source qualification records; historical evidence is not a current status claim.
