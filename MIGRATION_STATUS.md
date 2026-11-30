@@ -1,5 +1,13 @@
 # UFS2 Common V2 migration and BOOT qualification
 
+## Current source scope
+
+The native hosted descriptor exposes CORE probe, mount/unmount, stat, list, read, create and write; VOLUME query, label retrieval and format; METADATA mode retrieval; ALLOCATION map; DEFRAG map, plan, execute, verify and recover; and a default format profile. The firmware reader remains read-only. Hosted mutation and relocation are restricted to supported native media and operation preconditions; these callbacks do not establish unrestricted writable UFS, complete journal recovery or physical-media qualification.
+
+## Earlier reader and BOOT qualification record
+
+The following describes the earlier read-only qualification baseline, not the full current operation surface. BOOT execution remains separately qualified; no fixed historical BOOT version is a current provider release requirement.
+
 The canonical installed UFS2.so uses the same native source-owned UFS decoder
 and Common V2 callbacks for its hosted and freestanding profiles. The complete
 no-import freestanding ELF is embedded in the hosted shared object's
