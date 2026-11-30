@@ -10,11 +10,11 @@ UFS2 superblock, cylinder-group geometry, wider inode block references and alloc
 
 ## 3. Common V2 implementation and capabilities
 
-Current Common V2 source declares probe, mount, stat, read and format; older probe-only prose is historical. Historical analyser, staged relocation, recovery and test-media internals are separate from the public V2 operation masks. The canonical entry point is `infiltrator_filesystem_api_v2`. Consumers must negotiate the actual profile and operation masks and use bounded, partition-relative host I/O. A source-level callback does not by itself establish that every format variant or host profile is qualified.
+The native hosted descriptor exposes CORE probe, mount/unmount, stat, list, read, create and write; VOLUME query, label retrieval and format; METADATA mode retrieval; ALLOCATION map; DEFRAG map, plan, execute, verify and recover; and a default format profile. The firmware reader remains read-only. Hosted mutation and relocation are restricted to supported native media and operation preconditions; these callbacks do not establish unrestricted writable UFS, complete journal recovery or physical-media qualification. The canonical entry point is `infiltrator_filesystem_api_v2`. Consumers must negotiate the actual profile and operation masks and use bounded, partition-relative host I/O. A source-level callback does not by itself establish that every format variant or host profile is qualified.
 
 ## 4. Integrity, mutation, allocation and recovery
 
-Both endian variants require independent media tests. Fault injection must precede lazy inventory caching. Do not equate source-retained defragmentation with a qualified V2 relocation interface. For destructive operations, require the applicable exclusive writable host, durability contract and format-specific validation. Never silently substitute a kernel or FUSE driver or treat a rejected or unavailable operation as success. Preserve original disk-format semantics; relocation and recovery are separate from ordinary file I/O.
+Both endian variants require independent media tests. Fault injection must precede lazy inventory caching. Native relocation is exposed through Common V2; qualification is restricted to the supported operation/media profiles. For destructive operations, require the applicable exclusive writable host, durability contract and format-specific validation. Never silently substitute a kernel or FUSE driver or treat a rejected or unavailable operation as success. Preserve original disk-format semantics; relocation and recovery are separate from ordinary file I/O.
 
 ## 5. Build, installation and release
 
