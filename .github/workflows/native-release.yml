@@ -16,6 +16,11 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install build tools
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends build-essential binutils cmake git pkg-config jq libssl-dev libsqlite3-dev dpkg-dev
+      - name: Compile and exercise production provider in CI
+        run: |
+          cmake -S . -B "$RUNNER_TEMP/qualification" -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Release
+          cmake --build "$RUNNER_TEMP/qualification" --parallel 2
+          ctest --test-dir "$RUNNER_TEMP/qualification" --output-on-failure
       - name: Qualify portable package without Linux kernel fallback
         run: |
           set -euo pipefail

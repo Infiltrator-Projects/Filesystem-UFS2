@@ -9,7 +9,12 @@ module=UFS2.so
 repository=Filesystem-UFS2
 version=$(tr -d '\r\n' < VERSION)
 [[ $version =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]] || { echo 'Invalid VERSION' >&2; exit 1; }
-work=$(mktemp -d)
+if [ ! -d /Temporary ]; then
+  if [ "$(id -u)" -eq 0 ]; then install -d -m 1777 /Temporary; else sudo install -d -m 1777 /Temporary; fi
+fi
+[ -d /Temporary ] && [ ! -L /Temporary ] && [ -w /Temporary ] || { echo "Invalid /Temporary workspace" >&2; exit 1; }
+work=$(mktemp -d /Temporary/ufs2.XXXXXXXX)
+export TMPDIR="$work" TMP="$work" TEMP="$work"
 trap 'rm -rf -- "$work"' EXIT
 revision() {
   if [[ -s "$root/SOURCE-REVISION" ]]; then cat "$root/SOURCE-REVISION";
@@ -17,16 +22,16 @@ revision() {
 }
 check_tools() {
   local missing=0 cmd
-  for cmd in cc c++ make cmake ctest git readelf nm dpkg-deb dpkg-query pkg-config sha256sum tar gzip; do
+  for cmd in cc c++ make cmake git jq readelf nm dpkg-deb dpkg-query pkg-config sha256sum tar gzip; do
     command -v "$cmd" >/dev/null 2>&1 || missing=1
   done
-  for cmd in build-essential binutils cmake git pkg-config libssl-dev libsqlite3-dev dpkg-dev; do
+  for cmd in build-essential binutils cmake git jq pkg-config libssl-dev libsqlite3-dev dpkg-dev; do
     [[ $(dpkg-query -W -f='${Status}' "$cmd" 2>/dev/null || true) == 'install ok installed' ]] || missing=1
   done
   if ((missing)); then
     [[ $1 == install ]] || { echo 'Missing native UFS2 build prerequisites' >&2; exit 1; }
-    if ((EUID != 0)); then sudo apt-get update; sudo apt-get install -y --no-install-recommends build-essential binutils cmake git pkg-config libssl-dev libsqlite3-dev dpkg-dev;
-    else apt-get update; apt-get install -y --no-install-recommends build-essential binutils cmake git pkg-config libssl-dev libsqlite3-dev dpkg-dev; fi
+    if ((EUID != 0)); then sudo apt-get update; sudo apt-get install -y --no-install-recommends build-essential binutils cmake git jq pkg-config libssl-dev libsqlite3-dev dpkg-dev;
+    else apt-get update; apt-get install -y --no-install-recommends build-essential binutils cmake git jq pkg-config libssl-dev libsqlite3-dev dpkg-dev; fi
   fi
 }
 runtime_deps() {
@@ -60,8 +65,7 @@ build_deb() {
   [[ $source_hash =~ ^[0-9a-f]{40}$ ]] || { echo 'Invalid source revision' >&2; return 1; }
   local flags='-O2 -march=x86-64 -mtune=generic' pgo=disabled lto=disabled deb_version="$version"
   if [[ $profile == aggressive ]]; then
-    flags='-O3 -march=native -mtune=native -flto -fprofile-use'
-    pgo=trained-two-pass
+    flags='-O3 -march=native -mtune=native -flto'
     lto=enabled
     deb_version="$version+native1"
   fi
@@ -121,7 +125,7 @@ install_native() {
   if ((build_only)) && [[ -z $output ]]; then
     echo 'Build-only requires --output DIRECTORY' >&2; return 2
   fi
-  check_tools install
+  if ((build_only)); then check_tools release; else check_tools install; fi
   local version_suffix=''
   if [[ $profile == aggressive ]]; then version_suffix='+native1'; fi
   local filename="$package"_"$version$version_suffix"_amd64.deb
@@ -131,6 +135,11 @@ install_native() {
   local target="$target_dir/$filename"
   build_deb "$profile" "$target"
   if ((build_only)); then printf '%s\n' "$target"; return 0; fi
+  local previous
+  previous=$(dpkg-query -W -f='${Version}' "$package" 2>/dev/null || true)
+  if [[ -n "$previous" ]] && dpkg --compare-versions "$previous" gt "$version$version_suffix"; then
+    echo "Refusing downgrade from $previous" >&2; return 1
+  fi
   if ((EUID == 0)); then dpkg -i "$target"; else sudo dpkg -i "$target"; fi
   local installed="/System/Filesystems/$module"
   local pdf="/System/Resources/Documentation/$repository.pdf"

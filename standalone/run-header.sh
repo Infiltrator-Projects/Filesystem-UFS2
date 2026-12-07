@@ -6,7 +6,12 @@ if [ "$#" -gt 0 ] && { [ "$1" = '--help' ] || [ "$1" = '-h' ]; }; then
   exit 0
 fi
 command -v git >/dev/null 2>&1 || { echo 'git is required to fetch the pinned source' >&2; exit 1; }
-work=$(mktemp -d)
+if [ ! -d /Temporary ]; then
+  if [ "$(id -u)" -eq 0 ]; then install -d -m 1777 /Temporary; else sudo install -d -m 1777 /Temporary; fi
+fi
+[ -d /Temporary ] && [ ! -L /Temporary ] && [ -w /Temporary ] || { echo "Invalid /Temporary workspace" >&2; exit 1; }
+work=$(mktemp -d /Temporary/ufs2.XXXXXXXX)
+export TMPDIR="$work" TMP="$work" TEMP="$work"
 trap 'rm -rf -- "$work"' EXIT HUP INT TERM
 git init -q "$work/source"
 git -C "$work/source" fetch --quiet --depth=1 https://github.com/Infiltrator-Projects/Filesystem-UFS2.git @SOURCE_REVISION@

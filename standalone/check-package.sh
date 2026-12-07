@@ -41,11 +41,17 @@ fi
 [[ "$revision" =~ ^[0-9a-f]{40}$ ]] || { echo 'Invalid source revision' >&2; exit 1; }
 [[ "$(dpkg-deb -f "$package" Package)" == "infiltrator-${repo,,}" &&
    "$(dpkg-deb -f "$package" Architecture)" == amd64 &&
+   "$(dpkg-deb -f "$package" X-Infiltrator-PGO)" == disabled &&
    "$(dpkg-deb -f "$package" X-Infiltrator-Native-Profile)" == "$profile" &&
    "$(dpkg-deb -f "$package" X-Infiltrator-Source-Revision)" == "$revision" ]] || {
   echo 'Debian package identity, profile or source revision mismatch' >&2; exit 1;
 }
-work=$(mktemp -d)
+if [ ! -d /Temporary ]; then
+  if [ "$(id -u)" -eq 0 ]; then install -d -m 1777 /Temporary; else sudo install -d -m 1777 /Temporary; fi
+fi
+[ -d /Temporary ] && [ ! -L /Temporary ] && [ -w /Temporary ] || { echo "Invalid /Temporary workspace" >&2; exit 1; }
+work=$(mktemp -d /Temporary/ufs2.XXXXXXXX)
+export TMPDIR="$work" TMP="$work" TEMP="$work"
 trap 'rm -rf -- "$work"' EXIT
 dpkg-deb -x "$package" "$work"
 so="$work/System/Filesystems/$module"

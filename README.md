@@ -31,7 +31,7 @@ Both endian variants require independent media tests. Fault injection must prece
 
 ## 5. Build, installation and release
 
-The target installation is `/System/Filesystems/UFS2.so` and `/System/Resources/Documentation/Filesystem-UFS2.pdf`. The project release policy is a portable amd64 DEB and a CPU-native source-first RUN, with GitHub's automatic source archive; do not treat this policy statement as verification of the current installer payload. The release workflow is the authoritative executable build and package specification. Historical adapters and test artifacts are not additional production filesystem authorities.
+The target installation is `/System/Filesystems/UFS2.so` and `/System/Resources/Documentation/Filesystem-UFS2.pdf`. The project release policy is a portable amd64 DEB and a CPU-native source-first RUN, with GitHub's automatic source archive; do not treat this policy statement as verification of the current installer payload. The release workflow is the authoritative executable build and package specification. Historical adapters and test artifacts are not additional production filesystem authorities. Native installation compiles the production target once in /Temporary, without executing filesystem tests or PGO training. Native CPU tuning and LTO remain enabled; functional qualification runs in CI.
 
 ## 6. Qualification and limitations
 
