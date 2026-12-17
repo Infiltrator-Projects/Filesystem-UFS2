@@ -12,18 +12,13 @@ jobs:
     runs-on: [self-hosted, Linux, X64, linux-native]
     timeout-minutes: 30
     steps:
-      - name: Prepare isolated Ubuntu build environment
-        shell: bash
-        run: |
-          set -euo pipefail
-          export DEBIAN_FRONTEND=noninteractive
-          apt-get update
-          apt-get install -y ca-certificates sudo git curl jq gh unzip zip xz-utils build-essential
       - uses: actions/checkout@v4
       - name: Install build and ELF validation tools
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends build-essential binutils cmake git libssl-dev
+          for p in build-essential binutils cmake git libssl-dev; do
+            status=$(dpkg-query -W -f='${Status}' "$p" 2>/dev/null || true)
+            [[ "$status" == 'install ok installed' ]] || { echo "::error::Missing native prerequisite $p"; exit 1; }
+          done
       - name: Build actual native UFS2 engine in freestanding profile
         run: |
           set -euo pipefail
@@ -46,8 +41,3 @@ jobs:
           ! nm -D --defined-only "$module" | grep -E 'infiltrator_filesystem_.*_v1'
           cmp "build/UFS2.so" "$module"
           echo UFS2_COMMON_V2_NATIVE_FREESTANDING_CARRIER_PASS
-    container:
-      image: ubuntu:24.04
-    defaults:
-      run:
-        shell: bash

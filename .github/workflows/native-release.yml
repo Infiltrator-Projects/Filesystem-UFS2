@@ -13,16 +13,16 @@ jobs:
     runs-on: [self-hosted, Linux, X64, linux-native]
     timeout-minutes: 45
     steps:
-      - name: Prepare isolated Ubuntu build environment
+      - name: Verify native temporary directory
         shell: bash
-        run: |
-          set -euo pipefail
-          export DEBIAN_FRONTEND=noninteractive
-          apt-get update
-          apt-get install -y ca-certificates sudo git curl jq gh unzip zip xz-utils build-essential
+        run: test -d /Temporary && test ! -L /Temporary && test -w /Temporary
       - uses: actions/checkout@v4
       - name: Install build tools
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends build-essential binutils cmake git pkg-config jq libssl-dev libsqlite3-dev dpkg-dev
+        run: |
+          for p in build-essential binutils cmake git pkg-config jq libssl-dev libsqlite3-dev dpkg-dev; do
+            status=$(dpkg-query -W -f='${Status}' "$p" 2>/dev/null || true)
+            [[ "$status" == 'install ok installed' ]] || { echo "::error::Missing native prerequisite $p"; exit 1; }
+          done
       - name: Compile and exercise production provider in CI
         run: |
           cmake -S . -B "$RUNNER_TEMP/qualification" -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Release
@@ -94,11 +94,6 @@ jobs:
 
   # Only a passing independent source/package qualification may publish.
   # This does not qualify actual BOOT firmware integration.
-    container:
-      image: ubuntu:24.04
-    defaults:
-      run:
-        shell: bash
   publish-hosted:
     needs: qualify
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
