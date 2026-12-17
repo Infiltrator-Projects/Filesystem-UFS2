@@ -5,8 +5,15 @@ on:
   pull_request:
 jobs:
   ufs:
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, Linux, X64, linux-native]
     steps:
+      - name: Prepare isolated Ubuntu build environment
+        shell: bash
+        run: |
+          set -euo pipefail
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update
+          apt-get install -y ca-certificates sudo git curl jq gh unzip zip xz-utils build-essential
       - uses: actions/checkout@v4
       - name: Install required native build deps
         run: sudo apt-get update && sudo apt-get install -y cmake build-essential libssl-dev
@@ -37,3 +44,9 @@ jobs:
           test -f "$stage/System/Resources/Documentation/Filesystem-UFS2.pdf"
           test "$(head -c 5 "$stage/System/Resources/Documentation/Filesystem-UFS2.pdf")" = '%PDF-'
 
+    container:
+      image: ubuntu:24.04
+    defaults:
+      run:
+        shell: bash
+    if: ${{ ((github.event_name != 'pull_request' && github.event_name != 'pull_request_target') || github.event.pull_request.head.repo.full_name == github.repository) }}
