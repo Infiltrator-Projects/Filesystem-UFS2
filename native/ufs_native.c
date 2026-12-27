@@ -1014,7 +1014,7 @@ static int inventory_block_push(UfsInventory *inventory, UfsBlockRef block,
 static void inventory_free(UfsInventory *inventory)
 {
     if (inventory == NULL) return;
-#ifndef IFS_UFS_FIRMWARE_BUILD
+#ifndef IFS_UFS_V2_PRODUCTION
     if (inventory->fd >= 0) (void)close(inventory->fd);
 #endif
     free(inventory->files);

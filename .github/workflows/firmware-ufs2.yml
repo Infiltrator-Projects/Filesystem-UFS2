@@ -23,11 +23,11 @@ jobs:
         run: |
           set -euo pipefail
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
-          cmake --build build --target ufs2-firmware-elf --parallel 2
-          test -s build/firmware/UFS2.so
-          ! readelf -dW build/firmware/UFS2.so | grep '(NEEDED)'
-          nm -D --defined-only build/firmware/UFS2.so | grep -F 'infiltrator_filesystem_api_v2'
-          ! nm -u build/firmware/UFS2.so | grep .
+          cmake --build build --target ufs-driver --parallel 2
+          test -s build/UFS2.so
+          ! readelf -dW build/UFS2.so | grep '(NEEDED)'
+          nm -D --defined-only build/UFS2.so | grep -F 'infiltrator_filesystem_api_v2'
+          ! nm -u build/UFS2.so | grep .
       - name: Validate native UFS2 shared object, CTest and exact installed carrier
         run: |
           set -euo pipefail
@@ -36,7 +36,7 @@ jobs:
           DESTDIR="$RUNNER_TEMP/stage" cmake --install build
           module="$RUNNER_TEMP/stage/System/Filesystems/UFS2.so"
           test -s "$module"
-          readelf -SW "$module" | grep -F '.infiltrator_boot'
+          bash tests/check-single-driver.sh "$module"
           nm -D --defined-only "$module" | grep -F infiltrator_filesystem_api_v2
           ! nm -D --defined-only "$module" | grep -E 'infiltrator_filesystem_.*_v1'
           cmp "build/UFS2.so" "$module"

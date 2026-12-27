@@ -38,39 +38,23 @@ target_link_options(ufs-driver PRIVATE
 target_include_directories(ufs-driver PRIVATE
  "${CMAKE_CURRENT_SOURCE_DIR}/native" "${CMAKE_CURRENT_SOURCE_DIR}/compat"
  "${CMAKE_CURRENT_SOURCE_DIR}/include" "${CMAKE_CURRENT_BINARY_DIR}")
-target_link_libraries(ufs-driver PRIVATE InfiltratrCommon::Common OpenSSL::Crypto)
+# One standalone Common V2 ELF. Boot supplies a read-only host at run time.
+target_sources(ufs-driver PRIVATE module/standalone.c
+  "${infiltratr_common_SOURCE_DIR}/src/arithmetic.c")
+set_source_files_properties(module/standalone.c PROPERTIES COMPILE_OPTIONS "-fno-lto")
+set_target_properties(ufs-driver PROPERTIES NO_SONAME TRUE)
+target_include_directories(ufs-driver PRIVATE "${infiltratr_common_SOURCE_DIR}/include")
+target_compile_options(ufs-driver PRIVATE -ffunction-sections -fdata-sections -fvisibility=hidden
+  -ffreestanding -fno-builtin -fno-stack-protector -fno-tree-loop-distribute-patterns -mno-red-zone -mgeneral-regs-only -fcf-protection=none -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0)
+target_link_options(ufs-driver PRIVATE
+  -ffreestanding -fno-builtin -fno-stack-protector -fno-tree-loop-distribute-patterns -mno-red-zone -mgeneral-regs-only -fcf-protection=none -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0
+  -nostdlib -Wl,-Bsymbolic,-z,defs,-z,noexecstack,-z,relro,-z,now,-z,nopack-relative-relocs,-z,max-page-size=4096 -Wl,--gc-sections)
+add_custom_command(TARGET ufs-driver POST_BUILD
+  COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/check-single-driver.sh" "$<TARGET_FILE:ufs-driver>"
+  VERBATIM)
 
-# Freestanding reader uses exactly the native sources and Common V2 callbacks
-# of the hosted module. It is deliberately not embedded or published before
-# passing the production BOOT validator and real UEFI read integration.
-set(UFS2_FIRMWARE_DIR "${CMAKE_CURRENT_BINARY_DIR}/firmware")
-set(UFS2_FIRMWARE_ELF "${UFS2_FIRMWARE_DIR}/UFS2.so")
-add_custom_command(OUTPUT "${UFS2_FIRMWARE_ELF}"
- COMMAND "${CMAKE_COMMAND}" -S "${CMAKE_CURRENT_SOURCE_DIR}/module/firmware"
-  -B "${UFS2_FIRMWARE_DIR}" -DCMAKE_BUILD_TYPE=Release
-  "-DCMAKE_C_COMPILER=${CMAKE_C_COMPILER}"
-  "-DCOMMON_INCLUDE_DIR=${infiltratr_common_SOURCE_DIR}/include"
-  "-DCOMMON_SOURCE_DIR=${infiltratr_common_SOURCE_DIR}"
- COMMAND "${CMAKE_COMMAND}" --build "${UFS2_FIRMWARE_DIR}" --parallel 2
- DEPENDS module/firmware/CMakeLists.txt module/firmware/runtime.c
-  native/ufs_native.c module/ufs_module.c
-  "${infiltratr_common_SOURCE_DIR}/src/arithmetic.c"
-  "${infiltratr_common_SOURCE_DIR}/include/infiltratr/filesystem_module_v2.h"
- VERBATIM)
-add_custom_target(ufs2-firmware-elf DEPENDS "${UFS2_FIRMWARE_ELF}")
 # The installed file remains one hosted shared object: the same freestanding
 # V2 ELF is embedded byte-for-byte in its non-allocated BOOT section.
-if(NOT CMAKE_OBJCOPY)
- find_program(CMAKE_OBJCOPY NAMES objcopy llvm-objcopy REQUIRED)
-endif()
-add_dependencies(ufs-driver ufs2-firmware-elf)
-set_property(TARGET ufs-driver APPEND PROPERTY LINK_DEPENDS "${UFS2_FIRMWARE_ELF}")
-add_custom_command(TARGET ufs-driver POST_BUILD
- COMMAND "${CMAKE_OBJCOPY}" --add-section
-  ".infiltrator_boot=${UFS2_FIRMWARE_ELF}"
-  --set-section-flags .infiltrator_boot=readonly
-  "$<TARGET_FILE:ufs-driver>"
- VERBATIM)
 
 
 if(BUILD_TESTING)

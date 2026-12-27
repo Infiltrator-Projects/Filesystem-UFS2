@@ -9,7 +9,7 @@
 #include "ufs2_mutation.h"
 #include <string.h>
 #include <stdint.h>
-#include <openssl/sha.h>
+#include "fs_digest.h"
 
 enum { SB_BYTES=8192, SB_PRIMARY=65536, INODE_BYTES=256, INODES=256,
        CG_IUSED=168, CG_FREE=200, DIR_BYTES=512, MAX_BLOCK=65536,
@@ -601,8 +601,8 @@ static int redo_header(const IfsFsHostRuntimeV2 *h,RedoLayout *l,
     if(memcmp(marker,redo_magic,sizeof(redo_magic)))
         return !memcmp(marker,redo_magic,4u)?IFS_FS_CORRUPT:IFS_FS_NOT_FOUND;
     rc=redo_layout(h,l);if(rc!=IFS_FS_OK)return rc;
-    uint8_t digest[SHA256_DIGEST_LENGTH];
-    if(!SHA256(marker,48u,digest) || memcmp(digest,marker+48u,sizeof(digest)) ||
+    uint8_t digest[32];
+    if(!fs_digest(marker,48u,digest) || memcmp(digest,marker+48u,sizeof(digest)) ||
        !redo_zero(marker+REDO_HEADER,REDO_BOOT-REDO_HEADER))
         return IFS_FS_CORRUPT;
     *first=get32(marker+8u);
@@ -923,13 +923,13 @@ int ufs2_relocation_recover(const IfsFsHostRuntimeV2 *h,int apply,
     if((h->capabilities&IFS_FS_HOST_READ_ONLY) ||
        !(h->capabilities&IFS_FS_HOST_EXCLUSIVE) ||
        !(h->capabilities&IFS_FS_HOST_DURABLE))return IFS_FS_ACCESS;
-    RedoLayout l;uint8_t marker[REDO_BOOT],digest[SHA256_DIGEST_LENGTH];uint32_t first;
+    RedoLayout l;uint8_t marker[REDO_BOOT],digest[32];uint32_t first;
     int rc=redo_header(h,&l,marker,&first);
     if(rc!=IFS_FS_OK)return rc;
     uint8_t *images=h->allocate(h->context,l.bytes);
     if(!images)return IFS_FS_NO_MEMORY;
     rc=ifs_fs_host_read_bytes_v2(h,(uint64_t)first*l.fsize,images,l.bytes);
-    if(rc==IFS_FS_OK && (!SHA256(images,l.bytes,digest) ||
+    if(rc==IFS_FS_OK && (!fs_digest(images,l.bytes,digest) ||
                         memcmp(digest,marker+16u,sizeof(digest))))rc=IFS_FS_CORRUPT;
     if(rc==IFS_FS_OK)rc=redo_validate(h,&l,images,first,info);
     if(rc==IFS_FS_OK && apply) {
@@ -1064,8 +1064,8 @@ int ufs2_relocation_execute(Ufs2Mutation *w,Ufs2RelocationPlan *p,uint64_t *move
     if(rc!=IFS_FS_OK)goto done;
     memcpy(marker,redo_magic,sizeof(redo_magic));
     put32(marker+8u,p->journal_first);put32(marker+12u,l.bytes);
-    uint8_t marker_hash[SHA256_DIGEST_LENGTH];
-    if(!SHA256(images,l.bytes,marker+16u) || !SHA256(marker,48u,marker_hash)){
+    uint8_t marker_hash[32];
+    if(!fs_digest(images,l.bytes,marker+16u) || !fs_digest(marker,48u,marker_hash)){
         rc=IFS_FS_IO_ERROR;goto done;
     }
     memcpy(marker+48u,marker_hash,sizeof(marker_hash));

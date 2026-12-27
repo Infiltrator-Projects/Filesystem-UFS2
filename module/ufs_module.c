@@ -11,9 +11,7 @@
 #ifndef IFS_UFS_FIRMWARE_BUILD
 #include "ufs2_mutation.h"
 #endif
-#ifdef IFS_UFS_FIRMWARE_BUILD
-extern void ifs_ufs_firmware_bind_host(const IfsFsHostRuntimeV2 *);
-#endif
+extern void fs_bind_allocator(const IfsFsHostRuntimeV2 *);
 
 __attribute__((used,retain,section(".ifsmeta")))
 static const char identity[] = "IFS-MODULE:ufs2:common2";
@@ -29,6 +27,7 @@ static int enter_operation(void)
 }
 static int leave_operation(int rc)
 {
+    fs_bind_allocator(NULL);
     atomic_flag_clear_explicit(&operation_gate,memory_order_release);
     return rc;
 }
@@ -127,7 +126,10 @@ static Ufs2Session *find_session(void *volume)
     const uintptr_t token = (uintptr_t)volume;
     if (!token) return NULL;
     for (unsigned i = 0u; i < UFS2_MAX_SESSIONS; ++i)
-        if (sessions[i].active == token) return &sessions[i];
+        if (sessions[i].active == token) {
+            fs_bind_allocator(&sessions[i].host);
+            return &sessions[i];
+        }
     return NULL;
 }
 static Ufs2Session *unused_session(void)
@@ -290,9 +292,7 @@ static int ensure_inventory(Ufs2Session *slot)
 #ifndef IFS_UFS_FIRMWARE_BUILD
     if(slot->recovery_pending)return IFS_FS_BUSY;
 #endif
-#ifdef IFS_UFS_FIRMWARE_BUILD
-    ifs_ufs_firmware_bind_host(&slot->host);
-#endif
+    fs_bind_allocator(&slot->host);
  #ifndef IFS_UFS_FIRMWARE_BUILD
     if(ufs2_mutation_faulted(slot->writer))return IFS_FS_IO_ERROR;
 #endif
@@ -849,7 +849,7 @@ static const IfsFsModuleApiV2 api = {
     #ifdef IFS_UFS_FIRMWARE_BUILD
     .runtime_profiles = IFS_FS_PROFILE_FREESTANDING | IFS_FS_PROFILE_FIRMWARE,
 #else
-    .runtime_profiles = IFS_FS_PROFILE_HOSTED,
+    .runtime_profiles = (IFS_FS_PROFILE_HOSTED | IFS_FS_PROFILE_FREESTANDING | IFS_FS_PROFILE_FIRMWARE),
 #endif
     .group_mask = IFS_FS_GROUP_BIT(IFS_FS_GROUP_CORE) |
                   IFS_FS_GROUP_BIT(IFS_FS_GROUP_VOLUME) |
