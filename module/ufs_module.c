@@ -768,16 +768,42 @@ static const IfsFsMetadataOpsV2 metadata_ops={
     .header={IFS_FS_GROUP_ABI_V2,sizeof(metadata_ops),IFS_FS_GROUP_METADATA,0u,IFS_FS_META_GET_MODE},
     .get=metadata_get
 };
+#ifndef IFS_UFS_FIRMWARE_BUILD
+/* Re-read the medium rather than trusting the mounted inventory. Restrict
+ * the check to the supported native one-group layout. A pending recovery
+ * or failed write must never be reported as a clean filesystem. */
+static int check_volume(void *volume,uint32_t flags,uint64_t *errors)
+{
+    if(!errors)return IFS_FS_INVALID;
+    *errors=0;
+    if(flags)return IFS_FS_UNSUPPORTED;
+    if(!enter_operation())return IFS_FS_BUSY;
+    Ufs2Session *slot=find_session(volume);
+    if(!slot)return leave_operation(IFS_FS_INVALID);
+    if(slot->recovery_pending)return leave_operation(IFS_FS_BUSY);
+    if(slot->writer && ufs2_mutation_faulted(slot->writer))
+        return leave_operation(IFS_FS_IO_ERROR);
+    const IfsFsHostRuntimeV2 *host=&slot->read_host;
+    int rc=pending_marker(host);
+    if(rc==IFS_FS_OK)return leave_operation(IFS_FS_BUSY);
+    if(rc!=IFS_FS_NOT_FOUND)return leave_operation(rc);
+    LdUfsSummary summary={0};
+    rc=inspect(host,&summary);
+    if(rc==IFS_FS_OK)rc=ufs2_check_native(host,&summary);
+    if(rc==IFS_FS_CORRUPT)*errors=1;
+    return leave_operation(rc);
+}
+#endif
 static const IfsFsVolumeOpsV2 volume_ops = {
     .header = {IFS_FS_GROUP_ABI_V2, sizeof(IfsFsVolumeOpsV2),
                IFS_FS_GROUP_VOLUME, 0u, IFS_FS_VOLUME_QUERY | IFS_FS_VOLUME_LABEL_GET
 #ifndef IFS_UFS_FIRMWARE_BUILD
-               | IFS_FS_VOLUME_FORMAT
+               | IFS_FS_VOLUME_FORMAT | IFS_FS_VOLUME_CHECK
 #endif
     },
     .query = query_volume, .label=volume_label
 #ifndef IFS_UFS_FIRMWARE_BUILD
-    , .format = format_volume
+    , .format = format_volume, .check = check_volume
 #endif
 };
 #ifndef IFS_UFS_FIRMWARE_BUILD

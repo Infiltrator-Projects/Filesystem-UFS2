@@ -255,6 +255,22 @@ int main(int argc,char **argv)
     IfsFsEntryV2 entry={.structure_bytes=sizeof(entry),.name=name,.name_capacity=sizeof(name)};
     CHECK(core->probe(&ro,&detected)==IFS_FS_OK && detected==variant);
     CHECK(core->mount(&ro,&mount,&info)==IFS_FS_OK && mount);
+    /* A stale session must not mask damage to the secondary superblock.
+     * The fixture mutates and restores one byte outside the provider. */
+    uint64_t faults=99u;
+    unsigned prior_writes=m.writes,prior_flushes=m.flushes;
+    CHECK(vol->check && vol->check(mount,0,&faults)==IFS_FS_OK && faults==0u);
+    CHECK(vol->check(mount,1,&faults)==IFS_FS_UNSUPPORTED);
+    CHECK(vol->check(mount,0,NULL)==IFS_FS_INVALID);
+    const off_t backup=(large?131072:81920)+1372;
+    uint8_t original=0;
+    CHECK(pread(m.fd,&original,1,backup)==1);
+    uint8_t damaged=original^1u;
+    CHECK(pwrite(m.fd,&damaged,1,backup)==1);
+    CHECK(vol->check(mount,0,&faults)==IFS_FS_CORRUPT && faults==1u);
+    CHECK(pwrite(m.fd,&original,1,backup)==1);
+    CHECK(vol->check(mount,0,&faults)==IFS_FS_OK && faults==0u);
+    CHECK(m.writes==prior_writes && m.flushes==prior_flushes);
     CHECK(info.variant==variant && info.total_bytes==m.bytes &&
           info.block_bytes==(large?65536u:16384u) &&
           info.free_bytes==m.bytes-(large?42ull*8192u:46ull*4096u));
@@ -270,6 +286,7 @@ int main(int argc,char **argv)
     CHECK(core->directory_entry(mount,"/",0u,&entry)==IFS_FS_END);
     CHECK(vol->format(&h,variant,"NativeUFS",0u)==IFS_FS_BUSY);
     CHECK(core->unmount(mount)==IFS_FS_OK);
+    CHECK(vol->check(mount,0,&faults)==IFS_FS_INVALID);
     /* Exercise genuine data and indirect block allocation, partial-fragment
      * relocation, overwrite, a separate reopen, and complete native maps.
      * The independent FreeBSD checker subsequently inspects this populated
