@@ -16,9 +16,8 @@ fi
   echo "Filesystem source configuration missing: script=${BASH_SOURCE[0]} root=$root cwd=$PWD" >&2
   exit 1
 }
-repo=$(jq -er '.repository' "$root/standalone/config.json")
-module=$(jq -er '.module' "$root/standalone/config.json")
-pdf=$(jq -er '.pdf' "$root/standalone/config.json")
+. "$root/standalone/identity.sh"
+repo=$repository
 [[ "$repo" =~ ^Filesystem-[A-Za-z0-9]+$ && "$module" =~ ^[A-Z0-9]+\.so$ &&
    "$pdf" =~ ^docs/[A-Za-z0-9]+\.pdf$ ]] || exit 1
 name="infiltrator-${repo,,}"

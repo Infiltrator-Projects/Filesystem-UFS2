@@ -19,14 +19,14 @@ jobs:
           set -euo pipefail
           sudo install -d -m 1777 /Temporary
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends build-essential binutils cmake git pkg-config jq libssl-dev libsqlite3-dev dpkg-dev
+          sudo apt-get install -y --no-install-recommends build-essential binutils cmake git pkg-config libssl-dev libsqlite3-dev dpkg-dev
       - name: Verify native temporary directory
         shell: bash
         run: test -d /Temporary && test ! -L /Temporary && test -w /Temporary
       - uses: actions/checkout@v4
       - name: Install build tools
         run: |
-          for p in build-essential binutils cmake git pkg-config jq libssl-dev libsqlite3-dev dpkg-dev; do
+          for p in build-essential binutils cmake git pkg-config libssl-dev libsqlite3-dev dpkg-dev; do
             status=$(dpkg-query -W -f='${Status}' "$p" 2>/dev/null || true)
             [[ "$status" == 'install ok installed' ]] || { echo "::error::Missing native prerequisite $p"; exit 1; }
           done
@@ -140,7 +140,7 @@ jobs:
           ! find dist -name '*.ko' | grep .
           (cd dist && sha256sum -- *.deb *.run) > "$RUNNER_TEMP/hashes.txt"
           if gh release view "$tag" --json tagName >/dev/null 2>&1; then
-            target=$(gh release view "$tag" --json targetCommitish --jq .targetCommitish)
+            target=$(gh release view "$tag" --json targetCommitish --template '{{.targetCommitish}}')
             if [[ "$target" != "$GITHUB_SHA" ]]; then
               echo "Immutable $tag belongs to $target; a new VERSION is required"
               exit 0
