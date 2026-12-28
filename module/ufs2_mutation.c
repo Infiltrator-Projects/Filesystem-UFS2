@@ -458,11 +458,10 @@ static uint32_t reserve(const Ufs2Mutation *w,uint8_t *cg,uint32_t n)
 }
 static uint8_t *pointer(uint8_t *inode,uint8_t *ind,uint32_t lbn)
 {return lbn<12u?inode+112u+8u*lbn:ind+8u*(lbn-12u);}
-int ufs2_mutation_write(Ufs2Mutation *w,const char *path,uint64_t offset,
+static int write_data(Ufs2Mutation *w,const char *path,uint64_t offset,
                         const void *source,uint32_t length)
 {
     if(!w || w->faulted)return IFS_FS_IO_ERROR;
-    if(!source && length)return IFS_FS_INVALID;
     const char *name;uint32_t n,number=0;
     int rc=root_name(path,&name,&n);
     if(rc!=IFS_FS_OK)return rc;
@@ -529,7 +528,8 @@ int ufs2_mutation_write(Ufs2Mutation *w,const char *path,uint64_t offset,
         }
         uint64_t base=(uint64_t)(first+i)*w->bsize;
         uint64_t lo=offset>base?offset:base,hi=end<base+w->bsize?end:base+w->bsize;
-        memcpy(data+(size_t)(lo-base),(const uint8_t *)source+(size_t)(lo-offset),(size_t)(hi-lo));
+        if(source)memcpy(data+(size_t)(lo-base),(const uint8_t *)source+(size_t)(lo-offset),(size_t)(hi-lo));
+        else memset(data+(size_t)(lo-base),0,(size_t)(hi-lo));
         uint64_t used=newsize-base;
         if(used<(uint64_t)p->n*w->fsize)
             memset(data+(size_t)used,0,(size_t)((uint64_t)p->n*w->fsize-used));
@@ -1082,5 +1082,106 @@ done:
     if(stage)h->release(h->context,stage);
     if(images)h->release(h->context,images);
     if(buf)h->release(h->context,buf);
+    return rc;
+}
+
+int ufs2_mutation_write(Ufs2Mutation *w,const char *path,uint64_t offset,
+                        const void *source,uint32_t length)
+{
+    if(!source&&length)return IFS_FS_INVALID;
+    return write_data(w,path,offset,source,length);
+}
+
+/* Compact all variable-length records, leaving the final entry with the
+ * remaining space in this native directory block. Keep inode numbers stable. */
+static int directory_edit(const Ufs2Mutation *w,uint32_t number,const char *to,
+                          uint32_t n,uint8_t *dir)
+{
+    uint32_t out=0,last=0;
+    memset(dir,0,DIR_BYTES);
+    for(uint32_t pos=0;pos<DIR_BYTES;pos+=get16(w->dir+pos+4u)){
+        const uint8_t *p=w->dir+pos;
+        int match=get32(p)==number;
+        if(match&&!to)continue;
+        uint32_t len=match?n:p[7],bytes=min_record(len);
+        if(bytes>DIR_BYTES-out)return IFS_FS_NO_SPACE;
+        memcpy(dir+out,p,7);put16(dir+out+4,bytes);dir[out+7]=(uint8_t)len;
+        memcpy(dir+out+8,match?(const uint8_t *)to:p+8,len);
+        last=out;out+=bytes;
+    }
+    put16(dir+last+4,DIR_BYTES-last);
+    return IFS_FS_OK;
+}
+int ufs2_mutation_edit(Ufs2Mutation *w,const char *path,const char *to,uint64_t size,unsigned op)
+{
+    if(!w||w->faulted)return IFS_FS_IO_ERROR;
+    const char *name=NULL,*target=NULL;uint32_t n=0,number=0;
+    int rc=root_name(path,&name,&n);if(rc)return rc;
+    rc=lookup(w,name,n,&number);if(rc)return rc;
+    if(number<3u)return IFS_FS_ACCESS;
+    if(op==IFS_FS_CORE_RENAME){
+        uint32_t other=0;
+        rc=root_name(to,&target,&n);if(rc)return rc;
+        rc=lookup(w,target,n,&other);
+        if(!rc)return other==number?IFS_FS_OK:IFS_FS_EXISTS;
+        if(rc!=IFS_FS_NOT_FOUND)return rc;
+    }else if(op!=IFS_FS_CORE_REMOVE&&op!=IFS_FS_CORE_TRUNCATE)return IFS_FS_INVALID;
+    uint8_t inode[INODE_BYTES],dir[DIR_BYTES],root[INODE_BYTES];
+    memcpy(inode,w->inodes+number*INODE_BYTES,sizeof(inode));
+    memcpy(root,w->inodes+2u*INODE_BYTES,sizeof(root));
+    uint64_t oldsize=get64(inode+16),seconds=now(w);
+    if(op==IFS_FS_CORE_TRUNCATE){
+        if(size>max_file(w)||size>UINT32_MAX)return IFS_FS_UNSUPPORTED;
+        if(size==oldsize)return IFS_FS_OK;
+        if(size>oldsize)return write_data(w,path,oldsize,NULL,(uint32_t)(size-oldsize));
+    }else{
+        rc=directory_edit(w,number,target,n,dir);if(rc)return rc;
+        put64(root+40,seconds);put64(root+48,seconds);
+    }
+    uint8_t *ind=NULL;
+    uint32_t indirect=(uint32_t)get64(inode+208);
+    if(op!=IFS_FS_CORE_RENAME&&indirect){
+        ind=w->host->allocate(w->host->context,w->bsize);
+        if(!ind)return IFS_FS_NO_MEMORY;
+        rc=rd(w,disk(w,indirect),ind,w->bsize);
+        if(rc)goto done;
+    }
+    if(cancelled(w)){rc=IFS_FS_BUSY;goto done;}
+    rc=begin(w);if(rc)goto done;
+    if(op!=IFS_FS_CORE_RENAME){
+        /* Relinquish only the suffix, including whole indirect data blocks.
+         * Growth explicitly clears every byte beyond the previous EOF. */
+        for(uint32_t i=0;i<blocks_for(w,oldsize);i++){
+            uint32_t old=frags_for(w,oldsize,i),keep=frags_for(w,size,i);
+            uint8_t *p=pointer(inode,ind,i);uint32_t b=(uint32_t)get64(p);
+            for(uint32_t j=keep;j<old;j++)setbit(w->cg+w->freeoff,b+j,1u);
+            if(!keep)put64(p,0);
+        }
+        if(indirect&&blocks_for(w,size)<=12u){
+            for(uint32_t j=0;j<w->frag;j++)setbit(w->cg+w->freeoff,indirect+j,1u);
+            indirect=0;put64(inode+208,0);
+        }
+        if(indirect)rc=wr(w,disk(w,indirect),ind,w->bsize);
+        uint64_t allocated=indirect?(uint64_t)(blocks_for(w,size)+1u)*w->bsize:
+            ((size+w->fsize-1u)/w->fsize)*w->fsize;
+        put64(inode+16,size);put64(inode+24,allocated/512u);
+        put64(inode+40,seconds);
+    }
+    put64(inode+48,seconds);
+    if(op==IFS_FS_CORE_REMOVE){
+        memset(inode,0,sizeof(inode));setbit(w->cg+CG_IUSED,number,0u);
+    }
+    if(!rc&&op!=IFS_FS_CORE_TRUNCATE){
+        rc=wr(w,disk(w,w->root),dir,sizeof(dir));
+        if(!rc)rc=wr(w,inode_disk(w,2u),root,sizeof(root));
+        if(!rc)memcpy(w->dir,dir,sizeof(dir));
+        if(!rc)memcpy(w->inodes+2u*INODE_BYTES,root,sizeof(root));
+    }
+    if(!rc)rc=wr(w,inode_disk(w,number),inode,sizeof(inode));
+    if(rc){rc=poison(w,rc);goto done;}
+    memcpy(w->inodes+number*INODE_BYTES,inode,sizeof(inode));
+    rc=finish(w);
+done:
+    if(ind)w->host->release(w->host->context,ind);
     return rc;
 }

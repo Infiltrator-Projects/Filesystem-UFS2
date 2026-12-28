@@ -8,6 +8,7 @@ typedef struct Ufs2RelocationPlan Ufs2RelocationPlan;
  * The host grants the exclusive durable lease and retains it until close. */
 int ufs2_check_native(const IfsFsHostRuntimeV2 *,const LdUfsSummary *);
 int ufs2_mutation_open(const IfsFsHostRuntimeV2 *, const LdUfsSummary *, Ufs2Mutation **);
+int ufs2_mutation_edit(Ufs2Mutation *,const char *,const char *,uint64_t,unsigned);
 int ufs2_mutation_create(Ufs2Mutation *, const char *, uint32_t);
 int ufs2_mutation_write(Ufs2Mutation *, const char *, uint64_t, const void *, uint32_t);
 int ufs2_mutation_faulted(const Ufs2Mutation *);

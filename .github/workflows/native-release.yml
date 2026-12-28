@@ -93,6 +93,22 @@ jobs:
               test "$rc" -eq 0
               if grep -Ei 'INCORRECT|UNEXPECTED|BAD SUPER|SALVAGE|FIX\?|REBUILD\?|ADJUST\?|CORRECT\?|MISSING|UNALLOCATED|ALLOCATED INODE.*UNREFERENCED' /tmp/ufs-check.log; then exit 1; fi
             done
+      - uses: actions/checkout@v4
+        with:
+          repository: Infiltrator-Projects/Libraries
+          ref: 7144c0112fef8938c61a75549ba0ca692bb97206
+          path: lifecycle-headers
+          persist-credentials: false
+      - name: Exercise persistent regular-file operations on both packaged modules
+        shell: bash
+        run: |
+          set -euo pipefail
+          cc -O2 -std=c11 -Wall -Wextra -Werror -Ilifecycle-headers/include tests/test_lifecycle.c -ldl -o "$RUNNER_TEMP/file-lifecycle"
+          for profile in portable root; do
+            for sector in 512 4096; do
+              "$RUNNER_TEMP/file-lifecycle" "$RUNNER_TEMP/$profile/System/Filesystems/UFS2.so" ufs2 "$sector"
+            done
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: ufs2-common-v2-release

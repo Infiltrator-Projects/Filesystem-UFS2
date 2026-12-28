@@ -483,6 +483,26 @@ static int relocation_recover(void *volume,uint32_t flags,uint64_t *repaired)
     mutation_counts(slot);
     return leave_operation(IFS_FS_OK);
 }
+
+static int edit_file(void *volume,const char *path,const char *to,uint64_t size,unsigned op)
+{
+    if(!enter_operation())return IFS_FS_BUSY;
+    Ufs2Session *slot=find_session(volume);
+    if(!slot)return leave_operation(IFS_FS_INVALID);
+    if(!slot->writer)return leave_operation(IFS_FS_ACCESS);
+    if(slot->plan)return leave_operation(IFS_FS_BUSY);
+    mutation_refresh(slot);
+    int rc=ufs2_mutation_edit(slot->writer,path,to,size,op);
+    if(rc==IFS_FS_OK)mutation_counts(slot);
+    return leave_operation(rc);
+}
+
+static int remove_regular(void *h,const char *p)
+{return edit_file(h,p,NULL,0,IFS_FS_CORE_REMOVE);}
+static int rename_regular(void *h,const char *p,const char *to)
+{return edit_file(h,p,to,0,IFS_FS_CORE_RENAME);}
+static int truncate_regular(void *h,const char *p,uint64_t bytes)
+{return edit_file(h,p,NULL,bytes,IFS_FS_CORE_TRUNCATE);}
 static int create_file(void *volume,const char *path,uint32_t type)
 {
     if(!enter_operation())return IFS_FS_BUSY;
@@ -514,7 +534,8 @@ static const IfsFsCoreOpsV2 core = {
                IFS_FS_CORE_PROBE | IFS_FS_CORE_MOUNT |
                IFS_FS_CORE_STAT | IFS_FS_CORE_LIST | IFS_FS_CORE_READ
 #ifndef IFS_UFS_FIRMWARE_BUILD
-               | IFS_FS_CORE_CREATE | IFS_FS_CORE_WRITE
+               | IFS_FS_CORE_CREATE | IFS_FS_CORE_WRITE | IFS_FS_CORE_REMOVE
+               | IFS_FS_CORE_RENAME | IFS_FS_CORE_TRUNCATE
 #endif
     },
     .probe = probe,
@@ -524,7 +545,8 @@ static const IfsFsCoreOpsV2 core = {
     .directory_entry = directory_entry,
     .read = read_file
 #ifndef IFS_UFS_FIRMWARE_BUILD
-    , .create=create_file,.write=write_file
+    , .create=create_file,.write=write_file,
+      .remove=remove_regular,.rename=rename_regular,.truncate=truncate_regular
 #endif
 };
 #ifndef IFS_UFS_FIRMWARE_BUILD
