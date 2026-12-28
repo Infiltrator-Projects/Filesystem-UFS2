@@ -42,21 +42,12 @@ static int inspect(const IfsFsHostRuntimeV2 *host, LdUfsSummary *summary)
     return IFS_FS_OK;
 }
 
-static int pending_marker(const IfsFsHostRuntimeV2 *host)
+static int needs_recovery(const IfsFsHostRuntimeV2 *host)
 {
-    static const unsigned char magic[8]={'I','F','S','2','R','E','D','O'};
-    unsigned char actual[8];
-    if(!ifs_fs_host_v2_valid(host))return IFS_FS_INVALID;
-    if(host->volume_bytes<8192u)return IFS_FS_NOT_FOUND;
-    int rc=ifs_fs_host_read_bytes_v2(host,0u,actual,sizeof(actual));
+    LdUfsSummary summary;
+    int rc=inspect(host,&summary);
     if(rc!=IFS_FS_OK)return rc;
-    for(unsigned i=0;i<4u;++i)if(actual[i]!=magic[i])return IFS_FS_NOT_FOUND;
-    for(unsigned i=4u;i<8u;++i)if(actual[i]!=magic[i])return IFS_FS_CORRUPT;
-#ifdef IFS_UFS_FIRMWARE_BUILD
-    return IFS_FS_BUSY;
-#else
-    return ufs2_relocation_marker(host);
-#endif
+    return summary.clean==0u?IFS_FS_OK:IFS_FS_NOT_FOUND;
 }
 static int probe_impl(const IfsFsHostRuntimeV2 *host, uint32_t *variant)
 {
@@ -64,9 +55,6 @@ static int probe_impl(const IfsFsHostRuntimeV2 *host, uint32_t *variant)
     int rc;
     if (!variant) return IFS_FS_INVALID;
     *variant = 0u;
-    rc=pending_marker(host);
-    if(rc==IFS_FS_OK){*variant=LD_UFS_VARIANT_UFS2_LE;return IFS_FS_OK;}
-    if(rc!=IFS_FS_NOT_FOUND)return rc;
     rc = inspect(host, &summary);
     if (rc == IFS_FS_OK) *variant = (uint32_t)summary.variant;
     return rc;
@@ -184,7 +172,7 @@ static int mount_volume_impl(const IfsFsHostRuntimeV2 *host, void **volume,
     if(writable)return IFS_FS_ACCESS;
 #else
     for(unsigned i=0;i<UFS2_MAX_SESSIONS;++i)
-        /* A pending redo mount owns the same exclusive mutation lease as
+        /* A pending repair mount owns the same exclusive mutation lease as
          * an opened writer, even before its native writer is reconstructed. */
         if(sessions[i].active && (writable || sessions[i].writer ||
                                  sessions[i].recovery_pending))return IFS_FS_BUSY;
@@ -192,8 +180,10 @@ static int mount_volume_impl(const IfsFsHostRuntimeV2 *host, void **volume,
     slot = unused_session();
     if (!slot || session_sequence == UINTPTR_MAX)
         return IFS_FS_BUSY;
-    rc=pending_marker(host);
-#ifndef IFS_UFS_FIRMWARE_BUILD
+    rc=needs_recovery(host);
+#ifdef IFS_UFS_FIRMWARE_BUILD
+    if(rc==IFS_FS_OK)return IFS_FS_BUSY;
+#else
     if(rc==IFS_FS_OK) {
         if(!writable)return IFS_FS_BUSY;
         uint64_t repaired=0u;
@@ -806,7 +796,7 @@ static int check_volume(void *volume,uint32_t flags,uint64_t *errors)
     if(slot->writer && ufs2_mutation_faulted(slot->writer))
         return leave_operation(IFS_FS_IO_ERROR);
     const IfsFsHostRuntimeV2 *host=&slot->read_host;
-    int rc=pending_marker(host);
+    int rc=needs_recovery(host);
     if(rc==IFS_FS_OK)return leave_operation(IFS_FS_BUSY);
     if(rc!=IFS_FS_NOT_FOUND)return leave_operation(rc);
     LdUfsSummary summary={0};

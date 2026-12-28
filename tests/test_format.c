@@ -84,6 +84,11 @@ static int crash_recovery(const Media *source,const IfsFsHostRuntimeV2 *runtime,
         for(unsigned boundary=1u;boundary<=8u;++boundary) {
             Media scratch;
             if(clone_image(source,&scratch))return -1;
+            unsigned char boot[8192],actual[8192];
+            for(unsigned k=0;k<sizeof(boot);k++)boot[k]=(unsigned char)(k*37u+policy+13u);
+            if(pwrite(scratch.fd,boot,sizeof(boot),0)!=(ssize_t)sizeof(boot)||fsync(scratch.fd)){
+                close(scratch.fd);return -1;
+            }
             IfsFsHostRuntimeV2 h=*runtime;h.context=&scratch;
             pid_t child=fork();
             if(child==0) {
@@ -104,27 +109,24 @@ static int crash_recovery(const Media *source,const IfsFsHostRuntimeV2 *runtime,
             IfsFsVolumeInfoV2 info={.structure_bytes=sizeof(info)};
             IfsFsHostRuntimeV2 ro=h;ro.capabilities=IFS_FS_HOST_READ_ONLY;
             ro.write_at=NULL;ro.flush=NULL;
-            /* After durable locator publication and before clearing it,
+            if(pread(scratch.fd,actual,sizeof(actual),0)!=(ssize_t)sizeof(actual)||
+               memcmp(actual,boot,sizeof(boot))){close(scratch.fd);return -1;}
+            /* Between publishing the dirty and clean primary superblocks,
              * readers must refuse potentially half-published metadata. */
-            if(boundary>=3u && boundary<=7u) {
+            if(boundary>=2u && boundary<=7u) {
                 if(core->mount(&ro,&mount,&info)!=IFS_FS_BUSY || mount) {
                     close(scratch.fd);return -1;
                 }
             }
             if(policy==0u && boundary==3u) {
-                /* Corrupt the durable journal, not a live file. A bad
-                 * digest must stop the cold mount without replay writes. */
-                unsigned char marker[80],saved,damaged;
-                if(pread(scratch.fd,marker,sizeof(marker),0)!=(ssize_t)sizeof(marker)) {
+                /* Damage the native root inode allocation bit. Recovery
+                 * must refuse ambiguous ownership before writing anything. */
+                unsigned char saved,damaged;
+                const uint64_t at=98304u+168u;
+                if(at>=scratch.bytes || pread(scratch.fd,&saved,1u,(off_t)at)!=1) {
                     close(scratch.fd);return -1;
                 }
-                uint32_t first=(uint32_t)marker[8]|((uint32_t)marker[9]<<8)|
-                    ((uint32_t)marker[10]<<16)|((uint32_t)marker[11]<<24);
-                uint64_t at=(uint64_t)first*4096u+17u;
-                if(!first || at>=scratch.bytes || pread(scratch.fd,&saved,1u,(off_t)at)!=1) {
-                    close(scratch.fd);return -1;
-                }
-                damaged=(unsigned char)(saved^0x80u);
+                damaged=(unsigned char)(saved^4u);
                 unsigned before=scratch.writes;
                 if(pwrite(scratch.fd,&damaged,1u,(off_t)at)!=1 || fsync(scratch.fd) ||
                    core->mount(&h,&mount,&info)!=IFS_FS_CORRUPT || mount ||
@@ -146,7 +148,7 @@ static int crash_recovery(const Media *source,const IfsFsHostRuntimeV2 *runtime,
                 close(scratch.fd);return -1;
             }
             if(map->recover(mount,0u,&repaired)!=IFS_FS_OK ||
-               repaired!=(boundary>=3u && boundary<=7u?1u:0u) ||
+               repaired!=(boundary>=2u && boundary<=7u?1u:0u) ||
                map->recover(mount,0u,&again)!=IFS_FS_OK || again ||
                check_payload(core,mount,block,data) ||
                core->unmount(mount)!=IFS_FS_OK) {
@@ -159,6 +161,8 @@ static int crash_recovery(const Media *source,const IfsFsHostRuntimeV2 *runtime,
                core->unmount(mount)!=IFS_FS_OK) {
                 close(scratch.fd);return -1;
             }
+            if(pread(scratch.fd,actual,sizeof(actual),0)!=(ssize_t)sizeof(actual)||
+               memcmp(actual,boot,sizeof(boot))){close(scratch.fd);return -1;}
             printf("UFS2 cold recovery policy %u barrier %u repaired %llu PASS\n",
                    policy,boundary,(unsigned long long)repaired);
             close(scratch.fd);
@@ -378,7 +382,7 @@ int main(int argc,char **argv)
     }
     CHECK(fragmented && logical==(uint64_t)14u*block);
     CHECK(core->unmount(mount)==IFS_FS_OK);
-    if(!large && m.sector==512u)CHECK(crash_recovery(&m,&h,core,map,block,data)==0);
+    if(!large)CHECK(crash_recovery(&m,&h,core,map,block,data)==0);
     CHECK(core->mount(&h,&mount,&info)==IFS_FS_OK && mount);
     uint64_t repaired=99u,moved=0u;
     CHECK(map->recover(mount,0u,&repaired)==IFS_FS_OK && !repaired);
