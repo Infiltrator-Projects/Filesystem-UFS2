@@ -1154,11 +1154,11 @@ int ufs2_mutation_edit(Ufs2Mutation *w,const char *path,const char *to,uint64_t 
         for(uint32_t i=0;i<blocks_for(w,oldsize);i++){
             uint32_t old=frags_for(w,oldsize,i),keep=frags_for(w,size,i);
             uint8_t *p=pointer(inode,ind,i);uint32_t b=(uint32_t)get64(p);
-            for(uint32_t j=keep;j<old;j++)setbit(w->cg+w->freeoff,b+j,1u);
+            for(uint32_t j=keep;j<old;j++)setbit(w->cg+CG_FREE,b+j,1u);
             if(!keep)put64(p,0);
         }
         if(indirect&&blocks_for(w,size)<=12u){
-            for(uint32_t j=0;j<w->frag;j++)setbit(w->cg+w->freeoff,indirect+j,1u);
+            for(uint32_t j=0;j<w->frag;j++)setbit(w->cg+CG_FREE,indirect+j,1u);
             indirect=0;put64(inode+208,0);
         }
         if(indirect)rc=wr(w,disk(w,indirect),ind,w->bsize);
