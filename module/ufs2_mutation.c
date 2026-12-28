@@ -117,9 +117,7 @@ static int check_counts(const Ufs2Mutation *w,const uint8_t summary[16])
        get32(summary)!=1u || get32(summary+4)!=c->blocks ||
        get32(summary+8)!=c->inodes || get32(summary+12)!=c->frags ||
        get64(w->sb+1008)!=1u || get64(w->sb+1016)!=c->blocks ||
-       get64(w->sb+1024)!=c->inodes || get64(w->sb+1032)!=c->frags ||
-       get32(w->sb+192)!=1u || get32(w->sb+196)!=c->blocks ||
-       get32(w->sb+200)!=c->inodes || get32(w->sb+204)!=c->frags)
+       get64(w->sb+1024)!=c->inodes || get64(w->sb+1032)!=c->frags)
         return IFS_FS_CORRUPT;
     for(uint32_t i=1;i<w->frag;++i)
         if(get32(w->cg+52u+4u*i)!=c->runs[i])return IFS_FS_CORRUPT;
@@ -130,7 +128,7 @@ static int validate_inode(Ufs2Mutation *w,uint32_t n,uint8_t *claimed,uint8_t *i
     const uint8_t *ino=w->inodes+n*INODE_BYTES;
     uint64_t size=get64(ino+16),sectors=0;
     if((get16(ino)&0170000u)!=0100000u || get16(ino+2)!=1u ||
-       get32(ino+12)!=w->bsize || size>max_file(w) ||
+       (get32(ino+12)&&get32(ino+12)!=w->bsize) || size>max_file(w) ||
        get32(ino+84)||get32(ino+88)||get32(ino+92)||
        get64(ino+96)||get64(ino+104)||get64(ino+216)||get64(ino+224)||
        get32(ino+240)||get32(ino+244))return IFS_FS_UNSUPPORTED;
@@ -179,7 +177,7 @@ static int validate_namespace(Ufs2Mutation *w,int rebuild)
     uint8_t seen[INODES/8u]={0};
     const uint8_t *root=w->inodes+2u*INODE_BYTES;
     if((get16(root)&0170000u)!=0040000u || get16(root+2)!=2u ||
-       get32(root+12)!=w->bsize || get64(root+16)!=DIR_BYTES ||
+       (get32(root+12)&&get32(root+12)!=w->bsize) || get64(root+16)!=DIR_BYTES ||
        get64(root+24)!=w->fsize/512u || get64(root+112)!=w->root ||
        get32(root+84)||get32(root+88)||get32(root+92)||get64(root+96)||
        get64(root+104)||get32(root+244))return IFS_FS_UNSUPPORTED;
@@ -288,17 +286,19 @@ static int load_and_validate(const IfsFsHostRuntimeV2 *host,const LdUfsSummary *
         goto fail;
     }
     put64(backup+992,SB_PRIMARY);
-    if(rebuild){
-        if(backup[209]>1u){rc=IFS_FS_CORRUPT;goto fail;}
-        /* Only counters, timestamps, and fs_clean can be at different
-         * publication stages in the two otherwise identical copies. */
-        backup[209]=w->sb[209];
-        memcpy(backup+32,w->sb+32,4u);
-        memcpy(backup+192,w->sb+192,16u);
-        memcpy(backup+1008,w->sb+1008,32u);
-        memcpy(backup+1072,w->sb+1072,8u);
-        memcpy(backup+1352,w->sb+1352,4u);
-    }
+    /* FreeBSD updates the primary during normal mounts. Compare geometry
+     * and format identity with the replica, allowing only mutable fields
+     * to age. Validate the primary counts against the CG, cylinder summary
+     * and complete live allocation map below. */
+    if(backup[209]>1u){rc=IFS_FS_CORRUPT;goto fail;}
+    if(rebuild)backup[209]=w->sb[209];
+    memcpy(backup+32,w->sb+32,4u);      /* fs_old_time */
+    memcpy(backup+192,w->sb+192,16u);   /* fs_old_cstotal */
+    memcpy(backup+212,w->sb+212,468u);  /* fs_fsmnt */
+    memcpy(backup+1008,w->sb+1008,32u); /* fs_cstotal */
+    memcpy(backup+1072,w->sb+1072,8u);  /* fs_time */
+    memcpy(backup+1208,w->sb+1208,8u);  /* fs_mtime */
+    memcpy(backup+1352,w->sb+1352,4u);  /* fs_state */
     if(memcmp(backup,w->sb,1376u)||w->sb[209]!=(rebuild?0u:1u)||
        get32(w->sb+1372)!=UFS2_MAGIC||get32(w->sb+8)!=sblk||get64(w->sb+1000)!=SB_PRIMARY||
        get64(w->sb+1096)!=dblk||get32(w->cg+4)!=CG_MAGIC||

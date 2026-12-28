@@ -47,6 +47,10 @@ static int needs_recovery(const IfsFsHostRuntimeV2 *host)
     LdUfsSummary summary;
     int rc=inspect(host,&summary);
     if(rc!=IFS_FS_OK)return rc;
+    /* Discovery accepts a signature alone. An absent geometry has no
+     * valid fs_clean field and cannot designate a recovery session. */
+    if(!summary.cylinder_geometry_known||!summary.allocation_totals_known)
+        return IFS_FS_UNSUPPORTED;
     return summary.clean==0u?IFS_FS_OK:IFS_FS_NOT_FOUND;
 }
 static int probe_impl(const IfsFsHostRuntimeV2 *host, uint32_t *variant)
