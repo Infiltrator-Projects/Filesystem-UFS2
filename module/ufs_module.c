@@ -4,6 +4,7 @@
  * Hosted writes and native copy-before-switch relocation use the bounded
  * clean one-group profile. Unqualified layouts remain unavailable.
  */
+#include <infiltratr/filesystem_partition_provider_v2.h>
 #include <infiltratr/filesystem_module_v2.h>
 #include <stdint.h>
 #include <stdatomic.h>
@@ -858,9 +859,10 @@ static const IfsFsGroupHeaderV2 *query(uint32_t group_id,
     if (group_id == IFS_FS_GROUP_METADATA) return &metadata_ops.header;
     return NULL;
 }
-static const IfsFsModuleApiV2 api = {
+static const IfsPartitionModuleV2 api = {
+    {
     .abi_version = IFS_FS_COMMON_ABI_V2,
-    .structure_bytes = sizeof(IfsFsModuleApiV2),
+    .structure_bytes = sizeof(IfsPartitionModuleV2),
     .format_id = "ufs2",
     #ifdef IFS_UFS_FIRMWARE_BUILD
     .runtime_profiles = IFS_FS_PROFILE_FREESTANDING | IFS_FS_PROFILE_FIRMWARE,
@@ -877,9 +879,11 @@ static const IfsFsModuleApiV2 api = {
 #endif
                   ,
     .query_group = query
+},
+    IFS_PARTITION_PROVIDER_V2
 };
 __attribute__((visibility("default")))
 const IfsFsModuleApiV2 *infiltrator_filesystem_api_v2(void)
 {
-    return &api;
+    return &api.base;
 }
