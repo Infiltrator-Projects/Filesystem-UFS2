@@ -4,7 +4,7 @@
  * Hosted writes and native copy-before-switch relocation use the bounded
  * clean one-group profile. Unqualified layouts remain unavailable.
  */
-#include <infiltratr/filesystem_partition_provider_v2.h>
+#include "filesystem_partition_provider_v2.h"
 #include <infiltratr/filesystem_module_v2.h>
 #include <stdint.h>
 #include <stdatomic.h>
