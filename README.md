@@ -1,5 +1,26 @@
 # Filesystem-UFS2
 
+## Offline engineering handbook
+
+The [UFS2 handbook](docs/UFS2.pdf) explores **Cylinder groups and 64-bit pointers**. Its 42 pages include a worked image, annotated source, field tables, I/O traces, recovery exercises and a linked index.
+
+The lab pins the provider source at [811837136021](https://github.com/Infiltrator-Projects/Filesystem-UFS2/tree/8118371360219946500eff80e19d98d338d67b43). It exercises the stated geometry. The project’s qualification limits still apply.
+
+Save the original PDF and extract the attached `workshop.zip`. With the Linux development tools listed in the lab, run these commands from the checkout root using a fresh study directory.
+
+```sh
+mkdir study
+pdfdetach -save 1 -o study/workshop.zip docs/UFS2.pdf
+cd study
+unzip -q workshop.zip
+sh run.sh
+python3 construct.py empty
+python3 construct.py example
+cmp example.img specimen.img
+```
+
+The Python constructors use the recorded sector placements for this example. The separate compiled exercise calculates the layout through the formatter. Both work on new regular files without network access. See `START.txt` and `ORIGIN` in the attachment for prerequisites and source revisions.
+
 ## Mandatory original operating-system compatibility
 
 **Modern implementation; original filesystem behaviour; complete native compatibility.** This is a binding engineering requirement for this provider, not a claim that qualification is already complete.
@@ -44,7 +65,7 @@ The target installation is `/System/Filesystems/UFS2.so` and `/System/Resources/
 - [Provider implementation](module/ufs_module.c)
 - [Native design or source provenance](native/filesystems/ufs/LINUX-SOURCE-PROVENANCE.md)
 - [Migration and source history](MIGRATION_STATUS.md)
-- [Original-format reference source](docs/UFS2.pdfstreams) and [PDF](docs/UFS2.pdf)
+- [Earlier compact edition drawing source](docs/UFS2.pdfstreams) and [PDF](docs/UFS2.pdf)
 - [Project philosophy](docs/PHILOSOPHY.md)
 - [Common ABI](https://github.com/Infiltrator-Projects/Libraries)
 

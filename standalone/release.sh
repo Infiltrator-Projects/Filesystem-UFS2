@@ -57,9 +57,9 @@ build_deb() {
   local so="$stage/System/Filesystems/$module"
   bash standalone/build.sh --profile "$profile" --output "$so"
   require_standalone_driver "$so" || return 1
-  c++ -std=c++17 -O2 -Wall -Wextra -Wpedantic -Werror standalone/manual.cpp -o "$work/ufs2-manual"
   local pdf="$stage/System/Resources/Documentation/$repository.pdf"
-  "$work/ufs2-manual" docs/UFS2.pdfstreams "$pdf" "$version"
+  install -m 0644 "docs/UFS2.pdf" "$pdf"
+  cmp "docs/UFS2.pdf" "$pdf"
   test "$(head -c 5 "$pdf")" = '%PDF-'
   local source_hash=$(revision)
   [[ $source_hash =~ ^[0-9a-f]{40}$ ]] || { echo 'Invalid source revision' >&2; return 1; }
