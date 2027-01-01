@@ -20,7 +20,7 @@ fi
 repo=$repository
 [[ "$repo" =~ ^Filesystem-[A-Za-z0-9]+$ && "$module" =~ ^[A-Z0-9]+\.so$ &&
    "$pdf" =~ ^docs/[A-Za-z0-9]+\.pdf$ ]] || exit 1
-name="infiltrator-${repo,,}"
+name="${repo,,}"
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 old="$work/old"; system="$work/system"
