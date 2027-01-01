@@ -34,14 +34,15 @@ dpkg --root "$system" --unpack "$work/old.deb" >/dev/null
 personal="$system/System/Resources/Documentation/Personal.pdf"
 printf 'personal document' > "$personal"
 dpkg --root "$system" --unpack "$package" >/dev/null
-flat="$system/System/Resources/Documentation/$repo.pdf"
+flat="$system/System/Resources/Manuals/Filesystems/UFS2.pdf"
 [[ -f "$flat" && "$(head -c 5 "$flat")" == '%PDF-' &&
+   -f "$system/System/Libraries/Filesystems/UFS2.so" && ! -e "$system/System/Filesystems/$module" &&
    ! -e "$system/System/Resources/Documentation/$repo" &&
    "$(cat "$personal")" == 'personal document' ]] || {
   echo 'Nested-to-flat upgrade or personal manual preservation failed' >&2; exit 1;
 }
-owner=$(dpkg-query --admindir "$system/var/lib/dpkg" --search "/System/Resources/Documentation/$repo.pdf")
-[[ "$owner" == "$name: /System/Resources/Documentation/$repo.pdf" ]] || {
+owner=$(dpkg-query --admindir "$system/var/lib/dpkg" --search "/System/Resources/Manuals/Filesystems/UFS2.pdf")
+[[ "$owner" == "$name: /System/Resources/Manuals/Filesystems/UFS2.pdf" ]] || {
   echo 'Flat manual ownership mismatch' >&2; exit 1;
 }
 echo "$name: isolated flat manual upgrade passed"

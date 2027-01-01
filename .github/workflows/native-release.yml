@@ -51,7 +51,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/portable"
           dpkg-deb -x dist/*.deb "$RUNNER_TEMP/portable"
           test "$(find "$RUNNER_TEMP/portable" -type f | wc -l)" = 2
-          bash tests/check_v2_exports.sh "$RUNNER_TEMP/portable/System/Filesystems/UFS2.so"
+          bash tests/check_v2_exports.sh "$RUNNER_TEMP/portable/System/Libraries/Filesystems/UFS2.so"
       - name: Qualify native source-first RUN
         run: |
           set -euo pipefail
@@ -63,7 +63,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/root"
           dpkg-deb -x "$deb" "$RUNNER_TEMP/root"
           test "$(find "$RUNNER_TEMP/root" -type f | wc -l)" = 2
-          bash tests/check_v2_exports.sh "$RUNNER_TEMP/root/System/Filesystems/UFS2.so"
+          bash tests/check_v2_exports.sh "$RUNNER_TEMP/root/System/Libraries/Filesystems/UFS2.so"
           test "$(find "$RUNNER_TEMP/root" -name '*.ko' | wc -l)" = 0
       - name: Generate native UFS images from both packaged providers
         run: |
@@ -73,9 +73,9 @@ jobs:
           cmake --build "$RUNNER_TEMP/format-check" --target ufs-native-format-test --parallel 2
           for profile in portable root; do
             for sector in 512 4096; do
-              "$RUNNER_TEMP/format-check/ufs-native-format-test" "$RUNNER_TEMP/$profile/System/Filesystems/UFS2.so" "format-oracle/$profile-$sector.img" 3 "$sector"
+              "$RUNNER_TEMP/format-check/ufs-native-format-test" "$RUNNER_TEMP/$profile/System/Libraries/Filesystems/UFS2.so" "format-oracle/$profile-$sector.img" 3 "$sector"
             done
-            "$RUNNER_TEMP/format-check/ufs-native-format-test" "$RUNNER_TEMP/$profile/System/Filesystems/UFS2.so" "format-oracle/$profile-large.img" 3 4096 2048
+            "$RUNNER_TEMP/format-check/ufs-native-format-test" "$RUNNER_TEMP/$profile/System/Libraries/Filesystems/UFS2.so" "format-oracle/$profile-large.img" 3 4096 2048
           done
       - name: Independently qualify generated UFS images with FreeBSD fsck
         uses: vmactions/freebsd-vm@811efaaac0668df8bfb8308c3ec997b5ab50037b
@@ -106,7 +106,7 @@ jobs:
           cc -O2 -std=c11 -Wall -Wextra -Werror -Ilifecycle-headers/include tests/test_lifecycle.c -ldl -o "$RUNNER_TEMP/file-lifecycle"
           for profile in portable root; do
             for sector in 512 4096; do
-              "$RUNNER_TEMP/file-lifecycle" "$RUNNER_TEMP/$profile/System/Filesystems/UFS2.so" ufs2 "$sector"
+              "$RUNNER_TEMP/file-lifecycle" "$RUNNER_TEMP/$profile/System/Libraries/Filesystems/UFS2.so" ufs2 "$sector"
             done
           done
       - uses: actions/upload-artifact@v4

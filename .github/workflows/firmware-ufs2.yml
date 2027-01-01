@@ -34,7 +34,7 @@ jobs:
           cmake --build build --parallel 2
           ctest --test-dir build --output-on-failure
           DESTDIR="$RUNNER_TEMP/stage" cmake --install build
-          module="$RUNNER_TEMP/stage/System/Filesystems/UFS2.so"
+          module="$RUNNER_TEMP/stage/System/Libraries/Filesystems/UFS2.so"
           test -s "$module"
           bash tests/check-single-driver.sh "$module"
           nm -D --defined-only "$module" | grep -F infiltrator_filesystem_api_v2

@@ -73,7 +73,7 @@ if(BUILD_TESTING)
    COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_v2_exports.sh"
      "$<TARGET_FILE:ufs-driver>")
 endif()
-install(TARGETS ufs-driver LIBRARY DESTINATION /System/Filesystems)
+install(TARGETS ufs-driver LIBRARY DESTINATION /System/Libraries/Filesystems)
 # Runtime payload: one filesystem shared object and its single PDF manual.
 install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/docs/UFS2.pdf"
-        DESTINATION /System/Resources/Documentation RENAME Filesystem-UFS2.pdf)
+        DESTINATION /System/Resources/Manuals/Filesystems RENAME "UFS2.pdf")
