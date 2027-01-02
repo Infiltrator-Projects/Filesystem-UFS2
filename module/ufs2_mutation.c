@@ -328,12 +328,18 @@ int ufs2_mutation_open(const IfsFsHostRuntimeV2 *host,const LdUfsSummary *s,Ufs2
 
 /* Use the same allocation, directory, inode ownership, summary and
  * redundant superblock checks on a fresh snapshot. No writer escapes. */
+int ufs2_preview_open(const IfsFsHostRuntimeV2 *host,const LdUfsSummary *s,Ufs2Mutation **out)
+{
+    if(!out || !s || !ifs_fs_host_v2_valid(host) ||
+       !(host->capabilities&IFS_FS_HOST_READ_ONLY) || host->write_at || host->flush)
+        return IFS_FS_INVALID;
+    *out=NULL;
+    return load_and_validate(host,s,out,0);
+}
 int ufs2_check_native(const IfsFsHostRuntimeV2 *host,const LdUfsSummary *s)
 {
-    if(!host || !(host->capabilities&IFS_FS_HOST_READ_ONLY) ||
-       host->write_at || host->flush)return IFS_FS_INVALID;
     Ufs2Mutation *snapshot=NULL;
-    int rc=load_and_validate(host,s,&snapshot,0);
+    int rc=ufs2_preview_open(host,s,&snapshot);
     if(snapshot)ufs2_mutation_close(snapshot);
     return rc==IFS_FS_ACCESS?IFS_FS_UNSUPPORTED:rc;
 }

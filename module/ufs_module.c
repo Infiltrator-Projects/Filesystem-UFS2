@@ -86,6 +86,7 @@ typedef struct {
     IfsFsHostRuntimeV2 host,read_host;
 #ifndef IFS_UFS_FIRMWARE_BUILD
     Ufs2Mutation *writer;
+    Ufs2Mutation *preview;
     Ufs2RelocationPlan *plan;
     uintptr_t plan_token;
     int recovery_pending;
@@ -250,7 +251,8 @@ static int unmount_volume_impl(void *volume)
     int rc=IFS_FS_OK;
 #ifndef IFS_UFS_FIRMWARE_BUILD
     if(ufs2_mutation_faulted(slot->writer))rc=IFS_FS_IO_ERROR;
-    ufs2_relocation_release(slot->writer,slot->plan);slot->plan=NULL;slot->plan_token=0u;
+    ufs2_relocation_release(slot->writer?slot->writer:slot->preview,slot->plan);
+    ufs2_mutation_close(slot->preview);slot->preview=NULL;slot->plan=NULL;slot->plan_token=0u;
     slot->recovery_pending=0;
     ufs2_mutation_close(slot->writer);slot->writer=NULL;
 #endif
@@ -343,9 +345,18 @@ static int relocation_plan(void *volume,const char *path,uint32_t policy,void **
     if(!enter_operation())return IFS_FS_BUSY;
     Ufs2Session *slot=find_session(volume);
     if(!slot)return leave_operation(IFS_FS_INVALID);
-    if(!slot->writer)return leave_operation(IFS_FS_ACCESS);
     if(slot->plan || plan_sequence==UINTPTR_MAX)return leave_operation(IFS_FS_BUSY);
-    int rc=ufs2_relocation_plan(slot->writer,path,policy,&slot->plan);
+    /* Keep the validated reader snapshot separate from the writer.
+     * A preview is releasable, but cannot execute or be reused on remount. */
+    int rc=IFS_FS_OK;
+    if(!slot->writer){
+        rc=ufs2_preview_open(&slot->read_host,&slot->summary,&slot->preview);
+        if(rc!=IFS_FS_OK)return leave_operation(rc);
+    }
+    rc=ufs2_relocation_plan(slot->writer?slot->writer:slot->preview,path,policy,&slot->plan);
+    if(rc!=IFS_FS_OK){
+        ufs2_mutation_close(slot->preview);slot->preview=NULL;
+    }
     if(rc==IFS_FS_OK) {
         slot->plan_token=++plan_sequence;
         *out=(void *)slot->plan_token;
@@ -357,7 +368,8 @@ static void relocation_release(void *volume,void *plan)
     if(!enter_operation())return;
     Ufs2Session *slot=find_session(volume);
     if(slot && slot->plan && slot->plan_token==(uintptr_t)plan) {
-        ufs2_relocation_release(slot->writer,slot->plan);
+        ufs2_relocation_release(slot->writer?slot->writer:slot->preview,slot->plan);
+        ufs2_mutation_close(slot->preview);slot->preview=NULL;
         slot->plan=NULL;slot->plan_token=0u;
     }
     (void)leave_operation(IFS_FS_OK);
@@ -440,6 +452,7 @@ static int relocation_execute(void *volume,void *plan,uint64_t *moved)
     Ufs2Session *slot=find_session(volume);
     if(!slot || !slot->plan || slot->plan_token!=(uintptr_t)plan)
         return leave_operation(IFS_FS_INVALID);
+    if(!slot->writer)return leave_operation(IFS_FS_ACCESS);
     mutation_refresh(slot);
     int rc=ufs2_relocation_execute(slot->writer,slot->plan,moved);
     if(rc==IFS_FS_OK)mutation_counts(slot);
@@ -451,6 +464,7 @@ static int relocation_verify(void *volume,void *plan)
     Ufs2Session *slot=find_session(volume);
     if(!slot || !slot->plan || slot->plan_token!=(uintptr_t)plan)
         return leave_operation(IFS_FS_INVALID);
+    if(!slot->writer)return leave_operation(IFS_FS_ACCESS);
     return leave_operation(ufs2_relocation_verify(slot->writer,slot->plan));
 }
 static int relocation_recover(void *volume,uint32_t flags,uint64_t *repaired)
