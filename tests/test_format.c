@@ -335,7 +335,18 @@ int main(int argc,char **argv)
     CHECK(m.writes==before_plan);
     CHECK(core->unmount(mount)==IFS_FS_OK);
     CHECK(core->mount(&ro,&mount,&info)==IFS_FS_OK && mount);
-    CHECK(planner->plan(mount,"/",0u,&other)==IFS_FS_ACCESS && !other);
+    /* The desktop may simulate both layouts on a reader. The writer
+     * plan from the previous mount is stale. Neither can write here. */
+    for(uint32_t policy=0u;policy<=10u;policy+=10u) {
+        uint64_t preview_moved=1u;
+        CHECK(planner->plan(mount,"/",policy,&other)==IFS_FS_OK && other && other!=plan);
+        CHECK(planner->execute(mount,plan,&preview_moved)==IFS_FS_INVALID && !preview_moved);
+        preview_moved=1u;
+        CHECK(planner->execute(mount,other,&preview_moved)==IFS_FS_ACCESS && !preview_moved);
+        CHECK(planner->verify(mount,other)==IFS_FS_ACCESS);
+        planner->release_plan(mount,other);
+        CHECK(m.writes==before_plan);
+    }
     CHECK(core->write(mount,"/alpha",0u,data,1u)==IFS_FS_ACCESS);
     CHECK(core->create(mount,"/no",IFS_FS_ENTRY_FILE)==IFS_FS_ACCESS);
     for(uint32_t i=0;i<14u;++i) {
