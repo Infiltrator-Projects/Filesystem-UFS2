@@ -523,26 +523,44 @@ static int write_file(void *volume,const char *path,uint64_t offset,const void *
     return leave_operation(rc);
 }
 #endif
-static const IfsFsCoreOpsV2 core = {
-    .header = {IFS_FS_GROUP_ABI_V2, sizeof(IfsFsCoreOpsV2),
-               IFS_FS_GROUP_CORE, 0u,
-               IFS_FS_CORE_PROBE | IFS_FS_CORE_MOUNT |
-               IFS_FS_CORE_STAT | IFS_FS_CORE_LIST | IFS_FS_CORE_READ
+#include "filesystem_identity_v2.h"
+
+static int identify_format_v2(const IfsFsHostRuntimeV2 *h)
+{
+    static const uint64_t offsets[] = { 66908u, 9564u, 1372u, 263516u };
+    uint8_t b[4];
+    for (unsigned i = 0; i < sizeof offsets / sizeof offsets[0]; ++i) {
+        int rc = ifs_id_read(h, offsets[i], b, sizeof b);
+        if (rc == IFS_FS_NOT_FOUND) continue;
+        if (rc) return rc;
+        if (ifs_id_le32(b) == 0x19540119u || ifs_id_be32(b) == 0x19540119u) return IFS_FS_OK;
+    }
+    return IFS_FS_NOT_FOUND;
+}
+
+static const IfsFsIdentityCoreV2 core = {
+    {
+        .header = {IFS_FS_GROUP_ABI_V2, sizeof(IfsFsIdentityCoreV2),
+                   IFS_FS_GROUP_CORE, 0u,
+                   IFS_FS_CORE_PROBE | IFS_FS_CORE_MOUNT |
+                   IFS_FS_CORE_STAT | IFS_FS_CORE_LIST | IFS_FS_CORE_READ
 #ifndef IFS_UFS_FIRMWARE_BUILD
-               | IFS_FS_CORE_CREATE | IFS_FS_CORE_WRITE | IFS_FS_CORE_REMOVE
-               | IFS_FS_CORE_RENAME | IFS_FS_CORE_TRUNCATE
+                   | IFS_FS_CORE_CREATE | IFS_FS_CORE_WRITE | IFS_FS_CORE_REMOVE
+                   | IFS_FS_CORE_RENAME | IFS_FS_CORE_TRUNCATE
+#endif
+        },
+        .probe = probe,
+        .mount = mount_volume,
+        .unmount = unmount_volume,
+        .stat = stat_path,
+        .directory_entry = directory_entry,
+        .read = read_file
+#ifndef IFS_UFS_FIRMWARE_BUILD
+        , .create=create_file,.write=write_file,
+          .remove=remove_regular,.rename=rename_regular,.truncate=truncate_regular
 #endif
     },
-    .probe = probe,
-    .mount = mount_volume,
-    .unmount = unmount_volume,
-    .stat = stat_path,
-    .directory_entry = directory_entry,
-    .read = read_file
-#ifndef IFS_UFS_FIRMWARE_BUILD
-    , .create=create_file,.write=write_file,
-      .remove=remove_regular,.rename=rename_regular,.truncate=truncate_regular
-#endif
+    IFS_FS_IDENTITY_TAG_V2, identify_format_v2
 };
 #ifndef IFS_UFS_FIRMWARE_BUILD
 /* Native little-endian UFS2 format, using the FreeBSD FFS on-disk
@@ -849,7 +867,7 @@ static const IfsFsGroupHeaderV2 *query(uint32_t group_id,
 {
     if (minimum > IFS_FS_GROUP_ABI_V2 ||
         maximum < IFS_FS_GROUP_ABI_V2) return NULL;
-    if (group_id == IFS_FS_GROUP_CORE) return &core.header;
+    if (group_id == IFS_FS_GROUP_CORE) return &core.base.header;
     if (group_id == IFS_FS_GROUP_VOLUME) return &volume_ops.header;
 #ifndef IFS_UFS_FIRMWARE_BUILD
     if (group_id == IFS_FS_GROUP_FORMAT_PROFILE) return &format_profile_ops.header;
